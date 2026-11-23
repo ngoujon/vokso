@@ -78,6 +78,17 @@ return [
         ))))),
     ],
 
+    /*
+     * Notification Telegram (via le workflow n8n « Notification Telegram –
+     * podcast utilisateur Vokso ») quand un utilisateur du site termine un
+     * épisode. URL vide : aucune notification. Le secret est envoyé dans
+     * l'en-tête X-Vokso-Secret, voir App\Services\PublicationNotifier.
+     */
+    'notify' => [
+        'webhook_url' => (string) env('NOTIFY_WEBHOOK_URL', ''),
+        'webhook_secret' => (string) env('NOTIFY_WEBHOOK_SECRET', ''),
+    ],
+
     'contact_to' => env('CONTACT_TO', env('MAIL_FROM', 'contact@vokso.fr')),
 
     /*

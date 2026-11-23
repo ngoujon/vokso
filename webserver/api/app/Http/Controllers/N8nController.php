@@ -46,7 +46,9 @@ class N8nController extends GenerationController
         }
 
         $jobId = $this->createJob('text', $subject, null, null, $minutes, $level);
-        $this->dispatch($jobId);
+        // Origine « n8n » : pas de notification « podcast utilisateur », le
+        // workflow envoie son propre message Telegram.
+        $this->dispatch($jobId, 'n8n');
 
         return response()->json([
             'job_id' => $jobId,

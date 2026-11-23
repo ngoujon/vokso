@@ -223,7 +223,7 @@ class GenerationController extends Controller
      * PHP_BINARY est vide sous mod_php (PHP chargé comme module d'Apache) :
      * PHP_BINDIR reste valide dans les deux cas.
      */
-    protected function dispatch(string $jobId): void
+    protected function dispatch(string $jobId, string $origin = 'site'): void
     {
         if (app()->runningUnitTests()) {
             return;
@@ -232,7 +232,8 @@ class GenerationController extends Controller
         $php = escapeshellarg(PHP_BINARY !== '' && ! Str::contains(PHP_BINARY, ['apache', 'httpd']) ? PHP_BINARY : PHP_BINDIR.'/php');
         $artisan = escapeshellarg(base_path('artisan'));
         $arg = escapeshellarg($jobId);
-        exec("$php $artisan vokso:process-job $arg > /dev/null 2>&1 &");
+        $originArg = escapeshellarg('--origin='.$origin);
+        exec("$php $artisan vokso:process-job $arg $originArg > /dev/null 2>&1 &");
     }
 
     /** Sans balises ni caractères invisibles (texte caché au lecteur, mais lu par le modèle). */

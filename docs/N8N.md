@@ -78,6 +78,26 @@ envoyer :
    **IF** `done` est vrai, sinon **IF** `status` = `error`, sinon retour au Wait.
 4. **Telegram** : « Épisode prêt : {{$json.episode.title}} — {{$json.episode.url}} ».
 
+## Workflows en production
+
+- **🎙️ Podcast hebdomadaire Vokso** : un seul épisode automatique par semaine.
+  Le déclencheur passe du lundi au vendredi à 6 h ; le nœud « 🎲 Jour tiré au
+  sort ? » s'arrête si un épisode est déjà sorti cette semaine (table
+  `podcasts_quotidiens`), sinon tire au sort (lundi 1/5, mardi 1/4… vendredi
+  certain). Il envoie lui-même son message Telegram (succès ou échec).
+- **🔔 Notification Telegram – podcast utilisateur Vokso** : webhook appelé par
+  l'API (`App\Services\PublicationNotifier`) dès qu'un utilisateur du site
+  termine un épisode. Réglages dans le `.env` de l'API :
+
+  ```
+  NOTIFY_WEBHOOK_URL=http://127.0.0.1:5678/webhook/vokso-podcast-utilisateur
+  NOTIFY_WEBHOOK_SECRET=<même valeur que l'identifiant n8n « Vokso – webhook notifications »>
+  ```
+
+  Le secret part dans l'en-tête `X-Vokso-Secret`. Les épisodes créés par
+  l'API n8n (`vokso:process-job --origin=n8n`) et par `vokso:seed-podcasts`
+  ne déclenchent pas cette notification.
+
 Si n8n tourne dans Docker et appelle `https://vokso.fr`, la requête ressort
 par l'IP publique du serveur ou par le réseau Docker : les deux sont autorisés
 par défaut.
