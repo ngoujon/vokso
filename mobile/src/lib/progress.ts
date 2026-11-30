@@ -41,7 +41,13 @@ export interface ProgressView {
   percent: number;
   elapsed: number;
   remaining: string;
+  /** Bien au-delà de la durée attendue : on propose d'arrêter le suivi. */
+  overdue: boolean;
 }
+
+/** Trois fois la durée attendue, et au moins quelques minutes de marge. */
+const OVERDUE_FACTOR = 3;
+const OVERDUE_MARGIN_SECONDS = 180;
 
 export class GenerationTracker {
   step = 'queued';
@@ -97,6 +103,7 @@ export class GenerationTracker {
       percent: this.shown,
       elapsed,
       remaining: remainingLabel(estimate - elapsed, elapsed > estimate * 1.1),
+      overdue: elapsed > estimate * OVERDUE_FACTOR + OVERDUE_MARGIN_SECONDS,
     };
   }
 }

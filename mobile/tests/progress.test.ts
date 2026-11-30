@@ -44,6 +44,13 @@ test('le temps écoulé vient du serveur puis continue localement', () => {
   assert.equal(Math.round(tracker.view(8_000).elapsed), 43);
 });
 
+test('une création qui traîne beaucoup trop est signalée, pas un simple retard', () => {
+  const tracker = new GenerationTracker(5, 'text', 0);
+  tracker.update(job('text', 12, 150), 150_000);
+  assert.equal(tracker.view(150_000).overdue, false, 'un peu au-delà des 120 s attendues');
+  assert.equal(tracker.view(545_000).overdue, true, 'au-delà de 3 × 120 s + 180 s');
+});
+
 test('le temps restant est annoncé en clair', () => {
   assert.equal(remainingLabel(200, false), 'Environ 3 minutes restantes');
   assert.equal(remainingLabel(70, false), 'Environ 1 minute restante');

@@ -94,12 +94,14 @@ export function createStudio(): { el: HTMLElement; show(): void } {
   const remainingOut = h('span');
   const announce = h('p', { class: 'vk-sr', role: 'status' });
   const retry = h('button', { type: 'button', class: 'vk-btn is-wide', hidden: true, text: 'Modifier le sujet et réessayer' });
+  const giveUp = h('button', { type: 'button', class: 'link-btn', hidden: true, text: 'Arrêter le suivi et revenir au formulaire' });
   const progress = h('div', { class: 'progress', hidden: true },
     h('p', { class: 'progress-lead', text: "Vous pouvez quitter l'app : la création continue, et l'épisode vous attendra ici." }),
     stepList,
     h('div', { class: 'progress-bar' }, bar),
     h('p', { class: 'progress-time', 'aria-hidden': 'true' }, elapsedOut, remainingOut),
     announce,
+    giveUp,
   );
   const result = h('div', { class: 'result', hidden: true });
 
@@ -263,6 +265,8 @@ export function createStudio(): { el: HTMLElement; show(): void } {
     bar.style.width = `${view.percent}%`;
     elapsedOut.textContent = `${fmt(view.elapsed)} écoulées`;
     remainingOut.textContent = connectionLost ? 'Connexion perdue, nouvelle tentative…' : view.remaining;
+    // Réseau absent ou création bloquée : l'écran ne doit pas rester sans issue.
+    giveUp.hidden = !connectionLost && !view.overdue;
     drawSteps(view.step);
   }
 
@@ -281,6 +285,7 @@ export function createStudio(): { el: HTMLElement; show(): void } {
     retry.hidden = true;
     progress.hidden = false;
     progress.classList.remove('is-done', 'is-failed');
+    giveUp.hidden = true;
     (stepList.querySelector('[data-step="transcription"]') as HTMLElement).hidden = jobMode !== 'audio';
     drawTime();
     tick = window.setInterval(drawTime, 1000);
@@ -366,6 +371,10 @@ export function createStudio(): { el: HTMLElement; show(): void } {
   }
 
   retry.addEventListener('click', () => { setError(''); showForm(); });
+  giveUp.addEventListener('click', () => {
+    showForm();
+    setError("Suivi arrêté. Si la création aboutit, l'épisode apparaîtra dans la discothèque.", true);
+  });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();

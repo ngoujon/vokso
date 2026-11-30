@@ -17,6 +17,7 @@ xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debu
   -derivedDataPath "$BUILD" CODE_SIGNING_ALLOWED=NO build
 
 xcrun simctl boot "$DEVICE" 2>/dev/null || true # déjà démarré
-open -a Simulator
+# VOKSO_SIM_HEADLESS=1 : ne pas amener la fenêtre du simulateur au premier plan.
+[[ -n "${VOKSO_SIM_HEADLESS:-}" ]] || open -a Simulator
 xcrun simctl install "$DEVICE" "$BUILD/Build/Products/Debug-iphonesimulator/App.app"
 xcrun simctl launch "$DEVICE" fr.vokso.app

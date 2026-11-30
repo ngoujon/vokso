@@ -7,10 +7,12 @@ reste à faire le jour de la publication, et les textes à copier dans les fiche
 
 | Point | État |
 |---|---|
-| Build iOS (simulateur, sans signature) | Vérifié |
-| Parcours iOS simulateur : accueil, fiche, lecture, arrière-plan, téléchargement, micro | Vérifié |
-| Build Android (APK debug) | Vérifié |
-| Android sur un téléphone ou un émulateur | **Non testé** |
+| Build iOS (simulateur, et version de publication sans signature) | Vérifié |
+| Parcours iOS simulateur iPhone : accueil, fiche, lecture, arrière-plan, téléchargement | Vérifié |
+| Accueil sur simulateur iPad | Vérifié |
+| Build Android (APK debug, et AAB de publication sans signature) | Vérifié |
+| Dictée au micro : démarrage, arrêt, suppression, envoi | Vérifié dans un navigateur avec un micro et un serveur simulés ; **format audio réel d'un iPhone non testé** |
+| Android sur un téléphone ou un émulateur | **Non testé** (l'app n'a jamais été lancée sur Android) |
 | Écran verrouillé (commandes, pochette) sur un vrai iPhone / Android | **Non testé** |
 | Création d'un épisode de bout en bout depuis l'app | **Non testée** (pour ne pas consommer de crédit IA ; le suivi a été testé avec des réponses simulées) |
 
