@@ -1,24 +1,39 @@
 {
   "name": "vokso-mobile",
   "private": true,
-  "description": "Applications Android et iOS (iPhone, iPad, Mac) de Vokso : coquilles natives Capacitor qui chargent https://vokso.fr.",
+  "description": "Applications Android et iOS (iPhone, iPad, Mac) de Vokso : interface embarquée (src/), données servies par https://vokso.fr/api.",
   "scripts": {
-    "sync": "cap sync",
+    "build": "node scripts/build-www.mjs",
+    "dev": "VOKSO_ORIGIN=http://localhost:4173 node scripts/build-www.mjs && node scripts/dev-server.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/*.test.ts\"",
+    "sync": "npm run build && cap sync",
     "assets": "node scripts/render-assets.mjs && capacitor-assets generate --ios --android --iconBackgroundColor \"#f5c400\" --splashBackgroundColor \"#f5c400\" --splashBackgroundColorDark \"#f5c400\"",
     "android:apk": "./scripts/build-android.sh",
-    "android:open": "cap open android",
-    "ios:open": "cap open ios"
+    "android:open": "npm run sync && cap open android",
+    "ios:open": "npm run sync && cap open ios",
+    "ios:sim": "./scripts/run-ios-simulator.sh"
   },
   "dependencies": {
     "@capacitor/android": "8.5.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/browser": "8.0.5",
     "@capacitor/core": "8.5.3",
+    "@capacitor/file-transfer": "2.0.7",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/haptics": "8.0.2",
     "@capacitor/ios": "8.5.3",
+    "@capacitor/keyboard": "8.0.6",
+    "@capacitor/network": "8.0.1",
+    "@capacitor/share": "8.0.3",
     "@capacitor/splash-screen": "8.0.2",
-    "@capacitor/status-bar": "8.0.4"
+    "@capgo/capacitor-media-session": "8.1.12"
   },
   "devDependencies": {
     "@capacitor/assets": "3.0.5",
     "@capacitor/cli": "8.5.3",
+    "@types/node": "22.20.7",
+    "esbuild": "0.28.2",
     "typescript": "7.0.2"
   }
 }

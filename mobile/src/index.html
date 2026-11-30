@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="format-detection" content="telephone=no">
+<!--
+  Tout le code de l'app est embarqué : aucun script distant. Seuls l'API, les
+  images et les fichiers audio viennent de __ORIGIN__ (remplacé au build).
+  'unsafe-inline' reste nécessaire au pont natif de Capacitor sur les anciens
+  WebView Android, qui l'injecte dans la page.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' __ORIGIN__ data: blob:; media-src 'self' __ORIGIN__ blob:; connect-src 'self' __ORIGIN__; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Vokso</title>
+<link rel="stylesheet" href="assets/design-system.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<noscript>Vokso a besoin de JavaScript.</noscript>
+<script src="app.js"></script>
+</body>
+</html>

@@ -18,6 +18,18 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!--
+                Liens d'épisode https://vokso.fr/podcast/… ouverts dans l'app.
+                Actif une fois le fichier /.well-known/assetlinks.json publié
+                sur le site avec l'empreinte de la clé de signature (voir
+                docs/STORES.md) ; d'ici là, ces liens restent dans le navigateur.
+            -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="vokso.fr" android:pathPrefix="/podcast/" />
+            </intent-filter>
         </activity>
 
         <provider
@@ -32,4 +44,13 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Dictée du sujet au micro (demandée au premier appui sur le micro). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!--
+        La lecture en arrière-plan (service de lecture et notification avec
+        les commandes) vient du module @capgo/capacitor-media-session, qui
+        déclare lui-même FOREGROUND_SERVICE et FOREGROUND_SERVICE_MEDIA_PLAYBACK.
+    -->
 </manifest>

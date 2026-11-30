@@ -16,10 +16,16 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@21}"
-export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+if [[ -z "${ANDROID_HOME:-}" ]]; then
+  # SDK d'Android Studio s'il existe, sinon celui de Homebrew.
+  ANDROID_HOME="$HOME/Library/Android/sdk"
+  [[ -d "$ANDROID_HOME/platforms" ]] || ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+fi
+export ANDROID_HOME
 OUT="../exports/android"
 VERSION=$(sed -n 's/.*versionName "\(.*\)"/\1/p' android/app/build.gradle)
 
+npm run build
 npx cap sync android
 mkdir -p "$OUT"
 

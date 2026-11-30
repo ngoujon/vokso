@@ -13,6 +13,8 @@ webserver/api/vendor/
 *.tsbuildinfo
 # Sorties des builds mobiles (APK, AAB, IPA), voir mobile/README.md
 /exports/
+# Interface de l'app, générée depuis mobile/src par `npm run build`
+/mobile/www/
 
 # Données générées à l'exécution
 /logs/*

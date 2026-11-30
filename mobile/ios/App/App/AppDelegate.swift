@@ -1,4 +1,5 @@
 import UIKit
+import AVFoundation
 import Capacitor
 
 @UIApplicationMain
@@ -7,7 +8,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // Lecteur de podcasts : le son continue écran verrouillé, app en
+        // arrière-plan et bouton silencieux enclenché (avec le mode
+        // d'arrière-plan « audio » d'Info.plist).
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         return true
     }
 
