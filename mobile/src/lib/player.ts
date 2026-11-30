@@ -44,7 +44,9 @@ export class Player {
     const a = this.audio;
     a.preload = 'auto';
     a.addEventListener('play', () => this.set({ playing: true, error: null }));
-    a.addEventListener('playing', () => this.set({ loading: false }));
+    // Après une mise en tampon ou un saut, l'écran verrouillé repart de la vraie position.
+    a.addEventListener('playing', () => { this.set({ loading: false }); this.syncPosition(); });
+    a.addEventListener('seeked', () => this.syncPosition());
     a.addEventListener('waiting', () => this.set({ loading: true }));
     a.addEventListener('pause', () => { this.set({ playing: false }); this.savePosition(); });
     a.addEventListener('durationchange', () => this.set({ duration: isFinite(a.duration) ? a.duration : 0 }));
