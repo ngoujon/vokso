@@ -34,6 +34,9 @@ Route::get('health', [HealthController::class, 'show']);
 Route::get('listing', [CatalogController::class, 'latest']);
 Route::get('search', [CatalogController::class, 'search']);
 Route::get('categories', [CatalogController::class, 'categories']);
+// Applications mobiles : fiche d'un épisode en JSON et signalement d'un épisode.
+Route::get('episode', [CatalogController::class, 'episode']);
+Route::post('report', [ContactController::class, 'report']);
 // Génération ouverte sans compte (plafonds anti-abus : GenerationLimits).
 Route::post('generation', [GenerationController::class, 'generateText']);
 Route::post('generation-audio', [GenerationController::class, 'generateFromAudio']);

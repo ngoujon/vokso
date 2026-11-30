@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\Generation;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class PublicPagesTest extends TestCase
@@ -190,6 +191,61 @@ class PublicPagesTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.title', 'À moi');
+    }
+
+    public function test_episode_is_readable_as_json_by_id_or_slug(): void
+    {
+        $this->publish('gen_a', 'Les **volcans**', 'Science', 'on', 'les-volcans');
+        $this->publish('gen_off', 'Retiré', 'Science', 'off', 'retire');
+
+        foreach (['gen_a', 'les-volcans'] as $id) {
+            $this->getJson('/episode?id='.$id)->assertOk()
+                ->assertJsonPath('data.id', 'gen_a')
+                ->assertJsonPath('data.url', '/podcast/les-volcans')
+                ->assertJsonPath('data.category', 'Science')
+                ->assertJsonPath('data.description', 'Texte de l\'épisode Les **volcans**');
+        }
+        $this->getJson('/listing?limit=10')->assertOk()->assertJsonPath('data.0.url', '/podcast/les-volcans');
+
+        $this->getJson('/episode?id=gen_off')->assertNotFound();
+        $this->getJson('/episode?id=inconnu')->assertNotFound();
+        $this->getJson('/episode')->assertStatus(400);
+        $this->getJson('/episode?id='.urlencode('a b%'))->assertStatus(400);
+    }
+
+    public function test_episode_report_is_checked_and_mailed(): void
+    {
+        Mail::fake();
+        config(['vokso.captcha_secret' => 'secret', 'vokso.contact_to' => 'contact@vokso.fr', 'vokso.rate_limit.max_requests' => 50]);
+        $this->publish('gen_a', 'Les volcans', 'Science', 'on', 'les-volcans');
+        $this->publish('gen_off', 'Retiré', 'Science', 'off');
+
+        // Jeton émis il y a plus de 3 secondes (délai minimal anti-robot).
+        $issuedAt = (string) (time() - 10);
+        $token = base64_encode($issuedAt.'.'.hash_hmac('sha256', $issuedAt, 'secret'));
+        $report = ['generation_id' => 'gen_a', 'reason' => 'faux', 'details' => 'Date erronée.', 'captchaToken' => $token];
+
+        $this->postJson('/report', ['captchaToken' => 'faux'] + $report)->assertStatus(400);
+        $this->postJson('/report', ['reason' => 'inconnu'] + $report)->assertStatus(400);
+        $this->postJson('/report', ['details' => str_repeat('a', 1001)] + $report)->assertStatus(400);
+        $this->postJson('/report', ['generation_id' => 'gen_off'] + $report)->assertNotFound();
+        $this->postJson('/report', ['generation_id' => ['x']] + $report)->assertNotFound();
+        $this->postJson('/report', $report)->assertOk()->assertJsonStructure(['message']);
+    }
+
+    public function test_episode_report_is_rate_limited(): void
+    {
+        config(['vokso.rate_limit.max_requests' => 1]);
+
+        $this->postJson('/report', [])->assertStatus(400);
+        $this->postJson('/report', [])->assertStatus(429);
+    }
+
+    public function test_cors_allows_the_mobile_apps_by_default(): void
+    {
+        foreach (['capacitor://localhost', 'https://localhost'] as $origin) {
+            $this->getJson('/listing', ['Origin' => $origin])->assertHeader('Access-Control-Allow-Origin', $origin);
+        }
     }
 
     public function test_cors_allows_only_listed_origins(): void

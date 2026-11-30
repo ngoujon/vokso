@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Mailer;
 use App\Support\CaptchaService;
+use App\Support\EpisodeText;
 use App\Support\RateLimiter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,6 +17,13 @@ class ContactController extends Controller
 {
     private const MAX_NAME_LENGTH = 200;
     private const MAX_MESSAGE_LENGTH = 5000;
+    private const MAX_REPORT_DETAILS_LENGTH = 1000;
+    private const REPORT_REASONS = [
+        'inapproprie' => 'Contenu choquant ou inapproprié',
+        'faux' => 'Information fausse ou trompeuse',
+        'droits' => 'Atteinte à des droits (auteur, vie privée)',
+        'autre' => 'Autre',
+    ];
 
     /** Jeton invisible à récupérer au chargement du formulaire, voir CaptchaService. */
     public function challenge(): JsonResponse
@@ -67,6 +75,54 @@ class ContactController extends Controller
         }
 
         return response()->json(['message' => 'Message envoyé, merci !']);
+    }
+
+    /**
+     * Signalement d'un épisode depuis les applications mobiles (exigé par les
+     * stores pour tout contenu créé par les utilisateurs) : même anti-spam que
+     * le formulaire de contact, le message part à la même adresse.
+     */
+    public function report(Request $request, Mailer $mailer): JsonResponse
+    {
+        if (RateLimiter::fromConfig()->tooManyRequests((string) $request->ip(), 'report')) {
+            return $this->error('Trop de signalements envoyés, réessayez plus tard.', 429);
+        }
+
+        $token = $request->json('captchaToken');
+        if (! $this->captcha()->verify(is_string($token) ? $token : null)) {
+            return $this->error('Vérification anti-spam échouée, réessayez dans quelques secondes.', 400);
+        }
+
+        $reason = $request->json('reason');
+        if (! is_string($reason) || ! isset(self::REPORT_REASONS[$reason])) {
+            return $this->error('Motif de signalement invalide.', 400);
+        }
+        $details = trim((string) $request->json('details', ''));
+        if (mb_strlen($details) > self::MAX_REPORT_DETAILS_LENGTH) {
+            return $this->error('Le commentaire ne doit pas dépasser '.self::MAX_REPORT_DETAILS_LENGTH.' caractères.', 400);
+        }
+
+        $generationId = $request->json('generation_id');
+        $episode = is_string($generationId)
+            ? DB::table('generations')->where('generation_id', $generationId)->where('statut', 'on')->first(['generation_id', 'slug', 'title'])
+            : null;
+        if (! $episode) {
+            return $this->error('Épisode introuvable.', 404);
+        }
+
+        $url = EpisodeText::episodeUrl((string) config('vokso.public_url'), $episode->slug, $episode->generation_id, (string) $episode->title);
+        $sent = $mailer->send(
+            (string) config('vokso.contact_to'),
+            'Signalement d\'un épisode : '.EpisodeText::cleanTitle((string) $episode->title),
+            "Épisode : {$url}\nIdentifiant : {$episode->generation_id}\nMotif : ".self::REPORT_REASONS[$reason]
+                .($details !== '' ? "\n\nCommentaire :\n{$details}" : '')
+        );
+
+        if (! $sent) {
+            return $this->error("L'envoi a échoué, réessayez plus tard.", 502);
+        }
+
+        return response()->json(['message' => 'Signalement envoyé, merci. Nous examinons l\'épisode rapidement.']);
     }
 
     public function subscribeNewsletter(Request $request, Mailer $mailer): JsonResponse

@@ -58,6 +58,28 @@ class CatalogController extends Controller
         return response()->json(['success' => $results->isNotEmpty(), 'data' => $this->withFormat($results)]);
     }
 
+    /**
+     * Un épisode publié, par identifiant ou par slug (?id=) : fiche épisode des
+     * applications mobiles, qui n'affichent pas la page HTML /podcast/{slug}.
+     */
+    public function episode(Request $request): JsonResponse
+    {
+        $id = $request->query('id');
+        if (! is_string($id) || ! preg_match('/^[A-Za-z0-9_-]{1,120}$/', $id)) {
+            return $this->error('Identifiant d\'épisode invalide.', 400);
+        }
+
+        $rows = $this->episodes()
+            ->where(fn (Builder $q) => $q->where('g.generation_id', $id)->orWhere('g.slug', $id))
+            ->limit(1)
+            ->get();
+        if ($rows->isEmpty()) {
+            return $this->error('Épisode introuvable.', 404);
+        }
+
+        return response()->json(['success' => true, 'data' => $this->withFormat($rows)->first()]);
+    }
+
     /** Catégories ayant au moins un podcast publié, par nombre de podcasts décroissant. */
     public function categories(): JsonResponse
     {
@@ -95,11 +117,12 @@ class CatalogController extends Controller
             ]);
     }
 
-    /** Ajoute le libellé du niveau (« Expert ») à chaque épisode. */
+    /** Ajoute à chaque épisode le libellé du niveau (« Expert ») et le chemin de sa page publique. */
     private function withFormat(Collection $rows): Collection
     {
         return $rows->map(function ($row) {
             $row->level_label = EpisodeFormat::levelLabel(isset($row->level) ? (int) $row->level : null);
+            $row->url = EpisodeText::episodePath($row->slug, (string) $row->id, (string) $row->title);
 
             return $row;
         });
