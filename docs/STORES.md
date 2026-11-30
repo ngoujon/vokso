@@ -12,7 +12,9 @@ reste à faire le jour de la publication, et les textes à copier dans les fiche
 | Accueil sur simulateur iPad | Vérifié |
 | Build Android (APK debug, et AAB de publication sans signature) | Vérifié |
 | Dictée au micro : démarrage, arrêt, suppression, envoi | Vérifié dans un navigateur avec un micro et un serveur simulés ; **format audio réel d'un iPhone non testé** |
-| Android sur un téléphone ou un émulateur | **Non testé** (l'app n'a jamais été lancée sur Android) |
+| Android sur émulateur : accueil, lecture écran éteint, commandes pause / lecture / avance, téléchargement, lecture en mode avion, partage, feuille de signalement | Vérifié |
+| Android sur un vrai téléphone | **Non testé** |
+| Envoi réel d'un signalement depuis l'app | **Non testé** (envoie un mail ; la route de l'API est couverte par ses tests) |
 | Écran verrouillé (commandes, pochette) sur un vrai iPhone / Android | **Non testé** |
 | Création d'un épisode de bout en bout depuis l'app | **Non testée** (pour ne pas consommer de crédit IA ; le suivi a été testé avec des réponses simulées) |
 
