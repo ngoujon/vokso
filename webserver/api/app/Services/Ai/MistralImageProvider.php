@@ -120,45 +120,57 @@ class MistralImageProvider implements ImageGeneratorInterface
             throw $e;
         }
 
-        [$source, $executions, $types, $reply] = self::readUntilImage($stream);
-        if (isset($source['conversation_id'])) {
-            // Appel de l'outil terminé sans l'image dans l'événement : elle
-            // est relue dans l'historique de la conversation (lecture gratuite).
-            $source = self::imageSource($this->agent->history($source['conversation_id']));
+        $read = self::readUntilImage($stream);
+        $source = $read['source'];
+        // L'historique n'est enregistré que pour une conversation menée à son
+        // terme : coupée en cours de flux, elle reste vide (constaté le
+        // 03/12/2026 sur toutes les conversations d'image coupées).
+        if ($source === null && $read['ended'] && $read['executions'] > 0 && $read['conversation_id'] !== null) {
+            $source = self::imageSource($this->agent->history($read['conversation_id']));
         }
 
         // Chaque appel de l'outil est une image facturée ; la conversation
         // compte déjà pour une dans le garde-fou.
-        if ($this->metered && $executions > 1) {
-            AiBudget::record('image', $executions - 1);
+        if ($this->metered && $read['executions'] > 1) {
+            AiBudget::record('image', $read['executions'] - 1);
         }
         if ($source !== null) {
             return $source;
         }
         // Nouvelle conversation seulement si l'agent n'a pas appelé l'outil
         // (réponse texte, rien de facturé).
-        if ($attempt < self::CONVERSATION_ATTEMPTS && $executions === 0) {
+        if ($attempt < self::CONVERSATION_ATTEMPTS && $read['executions'] === 0) {
             return $this->requestImage($prompt, $attempt + 1);
         }
 
+        $reply = trim($read['reply']);
         throw new Exception('Réponse Mistral inattendue : aucune image trouvée dans la conversation.'
-            .' Événements : ['.implode(', ', array_slice(array_unique($types), 0, 12)).'], outil appelé '.$executions.' fois.'
-            .($reply !== '' ? ' Réponse de l\'agent : « '.mb_substr($reply, 0, 300).' »' : ''));
+            .' Événements : ['.implode(', ', array_slice(array_unique($read['types']), 0, 12)).'], outil appelé '.$read['executions'].' fois'
+            .($read['ended'] ? '' : ', flux coupé au deuxième appel').'.'
+            .($reply !== '' ? ' Réponse de l\'agent : « '.mb_substr($reply, 0, 300).' »' : '')
+            // Forme des événements de l'outil, pour diagnostiquer un changement de l'API.
+            .($read['trace'] !== [] ? ' Outil : '.mb_substr(implode(' | ', array_slice($read['trace'], -4)), 0, 1200) : ''));
     }
 
     /**
      * Lit les événements du flux jusqu'à la première image (puis coupe la
-     * connexion, ce qui arrête l'agent) ou jusqu'à la fin.
+     * connexion, ce qui arrête l'agent), jusqu'au début d'un deuxième appel
+     * de l'outil (coupé avant d'être payé : c'est la boucle d'octobre 2026)
+     * ou jusqu'à la fin.
      *
-     * @return array{0: ?array, 1: int, 2: list<string>, 3: string} [image ou ['conversation_id' => ...], appels de l'outil, types d'événements, texte de l'agent]
+     * Un appel terminé sans image ne coupe plus le flux (02/12/2026) :
+     * l'image peut arriver dans un événement suivant, et l'historique d'une
+     * conversation coupée reste vide.
+     *
+     * @return array{source: ?array, executions: int, types: list<string>, reply: string, conversation_id: ?string, ended: bool, trace: list<string>}
      */
     private static function readUntilImage(StreamInterface $stream): array
     {
+        $read = ['source' => null, 'executions' => 0, 'types' => [], 'reply' => '', 'conversation_id' => null, 'ended' => false, 'trace' => []];
         $buffer = '';
-        $conversationId = null;
-        $executions = 0;
-        $types = [];
-        $reply = '';
+        // Champs texte des événements « tool.execution.delta », mis bout à
+        // bout : le résultat de l'outil peut arriver en morceaux.
+        $fragments = [];
         try {
             while (! $stream->eof()) {
                 $buffer .= $stream->read(8192);
@@ -173,39 +185,87 @@ class MistralImageProvider implements ImageGeneratorInterface
                         continue;
                     }
                     $type = (string) ($event['type'] ?? '?');
-                    $types[] = $type;
+                    $read['types'][] = $type;
                     if (str_starts_with($type, 'conversation.response.error')) {
                         throw new Exception('Erreur Mistral en cours de conversation : '.mb_substr((string) json_encode($event, JSON_UNESCAPED_UNICODE), 0, 300));
+                    }
+                    if (str_starts_with($type, 'tool.execution')) {
+                        $read['trace'][] = self::describe($event);
+                    }
+                    if ($type === 'tool.execution.started' && $read['executions'] > 0) {
+                        return $read;
                     }
                     // Fin d'un appel de l'outil (« tool.execution.done » en flux, « tool.execution » sinon).
                     $toolDone = preg_match('/^tool\.execution(\.(done|completed|finished))?$/', $type) === 1;
                     if ($toolDone) {
-                        $executions++;
+                        $read['executions']++;
+                    }
+                    if ($type === 'tool.execution.delta') {
+                        self::collect($event, '', $fragments);
                     }
                     if (is_string($event['content'] ?? null)) {
-                        $reply .= $event['content'];
+                        $read['reply'] .= $event['content'];
                     }
-                    $conversationId ??= is_string($event['conversation_id'] ?? null) ? $event['conversation_id'] : null;
-                    $source = self::imageSource($event);
+                    $read['conversation_id'] ??= is_string($event['conversation_id'] ?? null) ? $event['conversation_id'] : null;
+                    $source = self::imageSource($event) ?? ($toolDone ? self::fragmentSource($fragments) : null);
                     if ($source !== null) {
-                        return [$source, max(1, $executions), $types, $reply];
-                    }
-                    // Premier appel de l'outil terminé : on s'arrête là dans
-                    // tous les cas, l'image sera cherchée dans l'historique.
-                    if ($toolDone && $conversationId !== null) {
-                        return [['conversation_id' => $conversationId], $executions, $types, $reply];
-                    }
-                    // Sans id de conversation : pas de deuxième image payée pour rien.
-                    if ($toolDone && $executions >= 2) {
-                        return [null, $executions, $types, trim($reply)];
+                        $read['source'] = $source;
+                        $read['executions'] = max(1, $read['executions']);
+
+                        return $read;
                     }
                 }
             }
+            $read['ended'] = true;
         } finally {
             $stream->close();
         }
 
-        return [null, $executions, $types, trim($reply)];
+        return $read;
+    }
+
+    /** Ajoute les champs texte d'un événement à ceux déjà reçus, par chemin (« info.result »…), hors arguments de l'appel. */
+    private static function collect(array $node, string $path, array &$fragments): void
+    {
+        foreach ($node as $key => $value) {
+            if ($key === 'arguments') {
+                continue;
+            }
+            $childPath = $path === '' ? (string) $key : $path.'.'.$key;
+            if (is_array($value)) {
+                self::collect($value, $childPath, $fragments);
+            } elseif (is_string($value) && ! in_array($childPath, ['type', 'id', 'name', 'object', 'conversation_id', 'model', 'agent_id', 'role', 'created_at'], true)) {
+                $fragments[$childPath] = ($fragments[$childPath] ?? '').$value;
+            }
+        }
+    }
+
+    /** Image dans le résultat reconstitué : objet JSON {"url": ...} ou URL nue. */
+    private static function fragmentSource(array $fragments): ?array
+    {
+        foreach ($fragments as $text) {
+            $text = trim($text);
+            if (preg_match('#^https://\S+$#', $text) === 1) {
+                return ['url' => html_entity_decode($text, ENT_QUOTES | ENT_HTML5)];
+            }
+            if (($found = self::imageSource($text)) !== null) {
+                return $found;
+            }
+        }
+
+        return null;
+    }
+
+    /** Événement résumé pour le journal : textes tronqués, longueur bornée. */
+    private static function describe(array $event): string
+    {
+        array_walk_recursive($event, function (&$value) {
+            if (is_string($value) && mb_strlen($value) > 160) {
+                $value = mb_substr($value, 0, 160).'…';
+            }
+        });
+
+        return mb_substr((string) json_encode($event, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 400);
     }
 
     /**

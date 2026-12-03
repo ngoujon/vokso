@@ -75,10 +75,15 @@ class MistralImageProviderTest extends TestCase
         $this->assertFalse($download->hasHeader('Authorization'));
     }
 
-    public function testReadsHistoryWhenToolResultIsNotInTheEvent(): void
+    public function testReadsHistoryOnlyAfterTheConversationEnded(): void
     {
         $provider = $this->providerWithMockedResponses([
-            self::sse(self::started(), ['type' => 'tool.execution.done', 'name' => 'image_generation']),
+            self::sse(
+                self::started(),
+                ['type' => 'tool.execution.done', 'name' => 'image_generation'],
+                ['type' => 'message.output.delta', 'content' => 'Voici l\'image.'],
+                ['type' => 'conversation.response.done'],
+            ),
             new Response(200, [], json_encode(['entries' => [
                 ['type' => 'message.input', 'content' => 'un prompt'],
                 ['type' => 'tool.execution', 'arguments' => '{"prompt": "x"}', 'info' => ['result' => json_encode(['url' => 'https://blob.example/h.jpg'])]],
@@ -137,18 +142,55 @@ class MistralImageProviderTest extends TestCase
         }
     }
 
-    public function testStopsAfterSecondPaidCallWithoutConversationId(): void
+    /** Cas du 02/12/2026 : appel terminé sans image visible, l'agent repart pour un deuxième appel. */
+    public function testCutsTheStreamWhenASecondToolCallStarts(): void
     {
-        $done = ['type' => 'tool.execution.done', 'name' => 'image_generation'];
-        // Une seule réponse en file : ni seconde conversation ni lecture d'historique.
-        $provider = $this->providerWithMockedResponses([self::sse($done, $done, $done, $done)]);
+        $start = ['type' => 'tool.execution.started', 'name' => 'image_generation', 'arguments' => '{"prompt": "x"}'];
+        $done = ['type' => 'tool.execution.done', 'name' => 'image_generation', 'info' => ['status' => 'error']];
+        // Une seule réponse en file : ni seconde conversation ni lecture d'historique (conversation coupée, donc vide).
+        $provider = $this->providerWithMockedResponses([self::sse(self::started(), $start, $done, $start, $done, $start, $done)]);
 
         try {
             $provider->generateImageAsync('un prompt')->wait();
             $this->fail('Une exception était attendue.');
         } catch (Exception $e) {
-            $this->assertStringContainsString('outil appelé 2 fois', $e->getMessage());
+            $this->assertStringContainsString('outil appelé 1 fois, flux coupé au deuxième appel', $e->getMessage());
+            // La forme de l'événement est journalisée pour comprendre le changement d'API.
+            $this->assertStringContainsString('"status":"error"', $e->getMessage());
         }
+        $this->assertCount(1, $this->history);
+    }
+
+    public function testFindsImageSentAfterTheToolCall(): void
+    {
+        $provider = $this->providerWithMockedResponses([
+            self::sse(
+                self::started(),
+                ['type' => 'tool.execution.done', 'name' => 'image_generation'],
+                ['type' => 'message.output.delta', 'content' => [['type' => 'tool_file', 'file_id' => 'file-after']]],
+            ),
+            new Response(200, [], 'binary-after'),
+        ]);
+
+        $this->assertSame('binary-after', $provider->generateImageAsync('un prompt')->wait());
+        $this->assertStringEndsWith('/files/file-after/content', $this->history[1]['request']->getUri()->getPath());
+    }
+
+    public function testRebuildsResultSentInFragments(): void
+    {
+        $result = json_encode(['url' => 'https://blob.example/frag.jpg?se=1&amp;sig=z']);
+        $provider = $this->providerWithMockedResponses([
+            self::sse(
+                self::started(),
+                ['type' => 'tool.execution.delta', 'id' => 't1', 'arguments' => '{"prompt"', 'info' => ['result' => substr($result, 0, 20)]],
+                ['type' => 'tool.execution.delta', 'id' => 't1', 'arguments' => ': "x"}', 'info' => ['result' => substr($result, 20)]],
+                ['type' => 'tool.execution.done', 'id' => 't1', 'name' => 'image_generation'],
+            ),
+            new Response(200, [], 'binary-frag'),
+        ]);
+
+        $this->assertSame('binary-frag', $provider->generateImageAsync('un prompt')->wait());
+        $this->assertSame('https://blob.example/frag.jpg?se=1&sig=z', (string) $this->history[1]['request']->getUri());
     }
 
     public function testNeverRetriesImageRateLimit(): void
